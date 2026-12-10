@@ -35,7 +35,7 @@ const STEPS: [string, string, string, string, string][] = [
   // sidebar title, sidebar sub, heading, lede, time
   ["Your business", "Plan and basics", "About your business", "Just the basics, so we know who you are.", "1 minute"],
   ["Pages", "Already picked for you", "Your pages", "We picked the right pages for your business. Change anything you like, or just continue.", "15 seconds"],
-  ["Your words", "Short notes are fine", "Tell us about it", "Short notes are fine. We’ll write it nicely for you. Not sure? Skip it, we’ll ask you on WhatsApp.", "2 minutes"],
+  ["Your words", "Short notes are fine", "Tell us about it", "Short notes are fine. We’ll write it nicely for you.", "2 minutes"],
   ["Domain and look", "Then send", "Domain and look", "Last step. Then tap Send and you’re done.", "1 minute"],
 ];
 const TOTAL = STEPS.length;
@@ -211,14 +211,37 @@ export default function LeadForm() {
       if (d.phone.replace(/\D/g, "").length < 7) e.phone = "Please add a valid phone number.";
       req("businessType", "Please pick your type of business.");
       if (d.businessType === "other") req("businessTypeOther", "Please tell us your type of business.");
+      req("goal", "Please pick your main goal.");
     }
     if (s === 2) {
       if (pageCount === 0) e.pages = "Please pick at least one page.";
       if (pageCount > allow) e.pages = `Your ${plan ? PLANS[plan].name : ""} plan includes ${allow} pages. Please remove ${pageCount - allow}.`;
+      req("languages", "Please pick one.");
+    }
+    if (s === 3) {
+      req("headline", "Please add a headline. A rough idea is fine.");
+      req("about", "Please tell us a little about your business.");
+      req("services", d.businessType === "ecommerce" ? "Please list your main products." : "Please list your services.");
+      (bt?.fields || []).forEach((f) => {
+        const val = d.details[f.id];
+        const empty = Array.isArray(val) ? val.length === 0 : !String(val ?? "").trim();
+        if (empty) e["d_" + f.id] = f.type === "text" || f.type === "textarea" ? "Please fill this in. Write “None” if it doesn’t apply." : "Please pick one.";
+      });
+      req("priceDisplay", "Please pick one.");
+      if (d.priceDisplay === "full" || d.priceDisplay === "from") req("priceList", "Please add your prices.");
     }
     if (s === 4) {
       req("domainStatus", "Please pick one.");
-      if (d.domainStatus === "own") req("domainName", "Please add your domain.");
+      if (d.domainStatus === "own") { req("domainName", "Please add your domain."); req("registrar", "Please pick where you bought it."); }
+      if (d.domainStatus === "need") {
+        req("domainBuyer", "Please pick one.");
+        if (d.domainBuyer && d.domainBuyer !== "client") req("domainWanted", "Please add the domain you’d like.");
+      }
+      req("style", "Please pick a style.");
+      req("logo", "Please pick one.");
+      if (d.logo === "need" || d.logo === "update") req("logoPaid", "Please pick one.");
+      req("inspo", "Please add a website you like. Write “None” if you don’t have one.");
+      req("colors", "Please add your brand colours. Write “Match my logo” if you’re not sure.");
     }
     return e;
   }
@@ -414,9 +437,9 @@ export default function LeadForm() {
                       </div>
                     )}
                   </fieldset>
-                  <Fold title="Main goal" filled={d.goal}>
+                  <Fold title="Main goal" filled={d.goal} err={!!errors.goal}>
                   <fieldset className="card">
-                    <legend className="card-title">What’s the main goal for your website? <span className="opt">(optional)</span></legend>
+                    <legend className="card-title">What’s the main goal for your website?</legend>
                     <div className="tiles">
                       {GOALS.map(([g, ic]) => (
                         <label className="tile" key={g}>
@@ -469,7 +492,7 @@ export default function LeadForm() {
                       <div className="note">{ICONS.info}<span><strong>You’ve used all {allow} pages in {PLANS[plan].name}.</strong> Untick a page to swap it{plan !== "advanced" ? <>, or go back to step 1 to pick a bigger plan</> : null}.</span></div>
                     )}
                   </fieldset>
-                  <Fold title="Features" filled={d.features.length ? d.features.length + " picked" : ""}>
+                  <Fold optional title="Features" filled={d.features.length ? d.features.length + " picked" : ""}>
                   <fieldset className="card">
                     <legend className="card-title">Features</legend>
                     <p className="card-help">Tap the ones you want.</p>
@@ -493,7 +516,7 @@ export default function LeadForm() {
                     )}
                   </fieldset>
                   </Fold>
-                  <Fold title="Languages" filled={d.languages}>
+                  <Fold title="Languages" filled={d.languages} err={!!errors.languages}>
                   <div className="card">
                     <fieldset className="q">
                       <legend className="q-label">Languages</legend>
@@ -509,10 +532,10 @@ export default function LeadForm() {
               {/* STEP 4: Words + business details */}
               {step === 3 && (
                 <>
-                  <Fold title="Headline, about & services" filled={d.headline || d.about || d.services ? "Added" : ""}>
+                  <Fold title="Headline, about & services" filled={d.headline || d.about || d.services ? "Added" : ""} err={!!(errors.headline || errors.about || errors.services)}>
                   <div className="card">
                     <p className="card-title">Your words</p>
-                    <p className="card-help">All optional. Write like you’re talking to a customer. A few words is enough.</p>
+                    <p className="card-help">Write like you’re talking to a customer. A few words is enough, we’ll polish it for you.</p>
                     <div className="grid">
                       <TextField id="headline" full label="Homepage headline" value={d.headline} onChange={(v) => set("headline", v)} err={errors.headline} placeholder="For example: Your trusted local cleaning team" hint="The first line visitors see. A rough idea works." />
                       <TextArea id="about" label="About your business" value={d.about} onChange={(v) => set("about", v)} err={errors.about} placeholder="How you started, what makes you different, years in business" />
@@ -522,18 +545,18 @@ export default function LeadForm() {
                   </Fold>
 
                   {bt && bt.fields.length > 0 && (
-                    <Fold title={`About your ${bt.id === "other" ? "business" : bt.label.toLowerCase()}`} filled={Object.values(d.details).some((x) => (Array.isArray(x) ? x.length : x)) ? "Added" : ""}>
+                    <Fold title={`About your ${bt.id === "other" ? "business" : bt.label.toLowerCase()}`} filled={Object.values(d.details).some((x) => (Array.isArray(x) ? x.length : x)) ? "Added" : ""} err={Object.keys(errors).some((k) => k.startsWith("d_") && errors[k])}>
                     <div className="card">
                       <p className="card-title">{ICONS[bt.icon]}About your {bt.id === "other" ? "business" : bt.label.toLowerCase()}</p>
-                      <p className="card-help">Just tap what fits. Skip anything you’re not sure about.</p>
+                      <p className="card-help">Just tap what fits. If something doesn’t apply, write “None”.</p>
                       {bt.fields.map((f) => <DetailField key={f.id} f={f} value={d.details[f.id]} onChange={(v) => setDetail(f.id, v)} err={errors["d_" + f.id]} />)}
                     </div>
                     </Fold>
                   )}
 
-                  <Fold title="Show prices on your website?" filled={d.priceDisplay ? "Answered" : ""}>
+                  <Fold title="Show prices on your website?" filled={d.priceDisplay ? "Answered" : ""} err={!!(errors.priceDisplay || errors.priceList)}>
                   <fieldset className="card">
-                    <legend className="card-title">Should your website show prices? <span className="opt">(optional)</span></legend>
+                    <legend className="card-title">Should your website show prices?</legend>
                     <div className="tiles one">
                       {[["full", "Show my full prices", "Customers see exact prices."], ["from", "Show “starting from” prices", "A guide price, final price on request."], ["quote", "No prices, ask for a quote", "Customers contact you for a price."]].map(([v, t, h]) => (
                         <label className="tile" key={v}>
@@ -546,14 +569,14 @@ export default function LeadForm() {
                     <Err k="priceDisplay" />
                     {(d.priceDisplay === "full" || d.priceDisplay === "from") && (
                       <div className="field q">
-                        <label htmlFor="priceList">Your prices <span className="opt">(optional)</span></label>
+                        <label htmlFor="priceList">Your prices</label>
                         <textarea id="priceList" value={d.priceList} onChange={(e) => set("priceList", e.target.value)} placeholder="For example: Deep clean – $199, Move-out clean – from $249. You can also send these later." />
                       </div>
                     )}
                   </fieldset>
                   </Fold>
 
-                  <Fold title="Anything else?" filled={d.notes ? "Added" : ""}>
+                  <Fold optional title="Anything else?" filled={d.notes ? "Added" : ""}>
                   <div className="card">
                     <p className="card-title">Anything else?</p>
                     <div className="field">
@@ -628,7 +651,7 @@ export default function LeadForm() {
               {/* STEP 6: Brand */}
               {step === 4 && (
                 <>
-                  <Fold title="Style" filled={d.style}>
+                  <Fold title="Style" filled={d.style} err={!!errors.style}>
                   <fieldset className="card">
                     <legend className="card-title">Pick a style</legend>
                     <div className="tiles">
@@ -644,7 +667,7 @@ export default function LeadForm() {
                     <Err k="style" />
                   </fieldset>
                   </Fold>
-                  <Fold title="Logo" filled={d.logo ? "Answered" : ""}>
+                  <Fold title="Logo" filled={d.logo ? "Answered" : ""} err={!!(errors.logo || errors.logoPaid || errors.inspo)}>
                   <div className="card">
                     <fieldset>
                       <legend className="q-label">Do you have a logo?</legend>
@@ -667,15 +690,15 @@ export default function LeadForm() {
                       {(d.logo === "need" || d.logo === "update") && d.logoPaid === "no" && <div className="note">{ICONS.info}<span>Logo design is a separate creative service. Your project manager will message you with options and a clear price. Your website won’t wait on it.</span></div>}
                       {(d.logo === "need" || d.logo === "update") && d.logoPaid === "yes" && <div className="note">{ICONS.trust}<span><strong>Your logo design is already paid for.</strong> No extra charge. Our designer will reach out to get started.</span></div>}
                     </fieldset>
-                    <div className="field q"><label htmlFor="inspo">Websites you like <span className="opt">(optional)</span></label><input type="text" id="inspo" value={d.inspo} onChange={(e) => set("inspo", e.target.value)} placeholder="Paste a link or two" /></div>
+                    <div className="field q"><label htmlFor="inspo">Websites you like</label><input type="text" id="inspo" value={d.inspo} onChange={(e) => set("inspo", e.target.value)} placeholder="Paste a link or two, or write “None”" {...inv("inspo")} /><Err k="inspo" /></div>
                   </div>
                   </Fold>
-                  <Fold title="Brand colours" filled={d.colors ? "Added" : ""}>
+                  <Fold title="Brand colours" filled={d.colors ? "Added" : ""} err={!!errors.colors}>
                   <div className="card">
                     <div className="field">
-                      <label htmlFor="colors">Your brand colours <span className="opt">(optional)</span></label>
-                      <input type="text" id="colors" value={d.colors} onChange={(e) => set("colors", e.target.value)} placeholder="For example: navy blue and gold, or #0B2545, #C9A227" maxLength={200} />
-                      <p className="hint">Not sure? Leave it empty and our designer will match your logo and style.</p>
+                      <label htmlFor="colors">Your brand colours</label>
+                      <input type="text" id="colors" value={d.colors} onChange={(e) => set("colors", e.target.value)} placeholder="For example: navy blue and gold, or #0B2545, #C9A227" maxLength={200} {...inv("colors")} /><Err k="colors" />
+                      <p className="hint">Not sure? Write “Match my logo” and our designer will pick colours that fit.</p>
                     </div>
                   </div>
                   </Fold>
@@ -728,13 +751,15 @@ export default function LeadForm() {
 
 // Phone only: optional sections fold into a tap-to-open row so the form looks short.
 // On desktop the button is hidden by CSS and the card always shows.
-function Fold({ title, filled, children }: { title: string; filled?: string; children: React.ReactNode }) {
+function Fold({ title, filled, children, optional, err }: { title: string; filled?: string; children: React.ReactNode; optional?: boolean; err?: boolean }) {
   const [open, setOpen] = useState(false);
+  // A missing required answer inside a closed section opens it, so the error is visible.
+  useEffect(() => { if (err) setOpen(true); }, [err]);
   return (
     <div className={"fold" + (open ? " open" : "")}>
       <button type="button" className="fold-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="fold-t">{title}</span>
-        <span className={"fold-s" + (filled ? " ok" : "")}>{filled ? "✓ " + filled : "Optional"}</span>
+        <span className={"fold-s" + (filled ? " ok" : "")}>{filled ? "✓ " + filled : optional ? "Optional" : "Required"}</span>
         <span className="fold-ch" aria-hidden="true">▾</span>
       </button>
       <div className="fold-body">{children}</div>
@@ -765,7 +790,7 @@ function MobileIntro({ planName, resume, onStart }: { planName: string; resume: 
         </ol>
         <ul className="m-intro-points">
           <li>{ICONS.check}Your answers save automatically</li>
-          <li>{ICONS.check}Not sure? Skip it, we’ll ask on WhatsApp</li>
+          <li>{ICONS.check}Short answers are fine, we’ll polish the words</li>
           <li>{ICONS.lock}Private, only used for your project</li>
         </ul>
         <button type="button" className="btn m-intro-go" onClick={onStart}>{resume ? "Continue where I left off" : "Let’s start"} →</button>
@@ -859,7 +884,7 @@ function TextArea(p: { id: string; label: string; value: string; onChange: (v: s
 }
 
 function DetailField({ f, value, onChange, err }: { f: FieldDef; value: string | string[] | undefined; onChange: (v: string | string[]) => void; err?: string }) {
-  const label = <>{f.label}{f.optional && <> <span className="opt">(optional)</span></>}</>;
+  const label = <>{f.label}</>;
   if (f.type === "choice" || f.type === "multi") {
     const arr = Array.isArray(value) ? value : value ? [value] : [];
     return (
