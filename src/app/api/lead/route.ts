@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { formLogs, submissions } from "@/lib/mongodb";
+import { parseUploadUrl } from "@/lib/uploads";
 import { businessType, FEATURES, PLANS, type PlanKey } from "@/lib/config";
 
 // Normalise free text: trim, cap length, "—" when empty.
@@ -13,7 +14,7 @@ const list = (x: unknown, max = 40) =>
 // GoHighLevel webhook → GHL workflow creates the ClickUp task.
 // Same field names as the old form so the existing workflow keeps working.
 // Never blocks the client: failures are logged, the submission is already saved.
-async function sendToGhl(doc: Record<string, unknown>) {
+async function sendToGhl(doc: Record<string, unknown>, origin: string) {
   const url = process.env.GHL_WEBHOOK_URL;
   if (!url) return;
   const s = (x: unknown) => (Array.isArray(x) ? x.join(", ") || "—" : String(x ?? "—"));
@@ -26,7 +27,7 @@ async function sendToGhl(doc: Record<string, unknown>) {
     source: "New Onboarding Form",
     package_selected: s(doc.package), addons: s(doc.features),
     website: s(doc.site), social: "—", industry: s(doc.business_type), goal: s(doc.goal),
-    audience: "—", logo: s(doc.logo_url) !== "—" ? s(doc.logo_url) : s(doc.logo), colors: s(doc.colors), style: s(doc.style),
+    audience: "—", logo: doc.logo_url ? origin + String(doc.logo_url) : s(doc.logo), colors: s(doc.colors), style: s(doc.style),
     inspiration: s(doc.inspo), pages: s(doc.pages), headline: s(doc.headline),
     about: s(doc.about),
     notes: [s(doc.notes), details && `Business details:\n${details}`, `Domain: ${s(doc.domain_status)} ${s(doc.domain_name) !== "—" ? s(doc.domain_name) : s(doc.domain_wanted)}`, `Languages: ${s(doc.languages)}`].filter(Boolean).join("\n\n"),
@@ -104,7 +105,7 @@ export async function POST(req: Request) {
     domain_backups: v(b.domainBackups, 300),
     style: v(b.style, 80),
     logo: v(b.logo, 20),
-    logo_url: /^https:\/\/res\.cloudinary\.com\//.test(String(b.logoUrl || "")) ? String(b.logoUrl).slice(0, 500) : "",
+    logo_url: parseUploadUrl(b.logoUrl),
     logo_paid: v(b.logoPaid, 10),
     inspo: v(b.inspo, 500),
     colors: v(b.colors, 200),
@@ -121,7 +122,7 @@ export async function POST(req: Request) {
   try {
     const r = await (await submissions()).insertOne(doc);
     try { await (await formLogs()).insertOne({ ...logBase, status: "success", reason: "Submitted" }); } catch {}
-    await sendToGhl(doc);
+    await sendToGhl(doc, new URL(req.url).origin);
     return NextResponse.json({ ok: true, id: r.insertedId.toString() });
   } catch (e) {
     console.error("lead insert failed", e);

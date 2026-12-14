@@ -17,7 +17,7 @@ export type FormData = {
   details: Record<string, string | string[]>; notes: string;
   domainStatus: string; domainName: string; registrar: string; domainAccount: string;
   domainBuyer: string; domainWanted: string; domainBackups: string;
-  style: string; logo: string; logoPaid: string; logoUrl: string; inspo: string; colors: string;
+  style: string; logo: string; logoPaid: string; logoUrl: string; logoKey: string; inspo: string; colors: string;
 };
 
 const EMPTY: FormData = {
@@ -28,7 +28,7 @@ const EMPTY: FormData = {
   details: {}, notes: "",
   domainStatus: "", domainName: "", registrar: "", domainAccount: "",
   domainBuyer: "", domainWanted: "", domainBackups: "",
-  style: "", logo: "", logoPaid: "", logoUrl: "", inspo: "", colors: "",
+  style: "", logo: "", logoPaid: "", logoUrl: "", logoKey: "", inspo: "", colors: "",
 };
 
 const STEPS: [string, string, string, string, string][] = [
@@ -678,7 +678,7 @@ export default function LeadForm() {
                         ))}
                       </div>
                       <Err k="logo" />
-                      {(d.logo === "have" || d.logo === "update") && <LogoUpload url={d.logoUrl} onChange={(u) => set("logoUrl", u)} err={errors.logoUrl} />}
+                      {(d.logo === "have" || d.logo === "update") && <LogoUpload url={d.logoUrl} fileKey={d.logoKey} onChange={(u, k) => { set("logoUrl", u); set("logoKey", k); }} err={errors.logoUrl} />}
                       {(d.logo === "need" || d.logo === "update") && (
                         <fieldset className="q">
                           <legend className="q-label">Logo design is a separate service. Have you already paid our team for it?</legend>
@@ -751,44 +751,57 @@ export default function LeadForm() {
 
 /* ---------------- Pieces ---------------- */
 
-// Logo file upload → /api/lead/upload-logo (Cloudinary). Stores the hosted URL in the draft.
-function LogoUpload({ url, onChange, err }: { url: string; onChange: (u: string) => void; err?: string }) {
+// Logo file upload → /api/lead/upload-logo (stored in MongoDB, served from /api/uploads/logos/...).
+// Keeps the URL + a one-time delete key in the draft so Remove/Replace deletes the old file.
+function LogoUpload({ url, fileKey, onChange, err }: { url: string; fileKey: string; onChange: (u: string, k: string) => void; err?: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  async function removeOld() {
+    const filename = url.split("/").pop() || "";
+    if (!filename || !fileKey) return;
+    try { await fetch("/api/lead/upload-logo", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename, key: fileKey }) }); } catch {}
+  }
   async function pick(file: File | undefined) {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { setMsg("That file is too big. Max 5MB."); return; }
+    if (file.size > 4 * 1024 * 1024) { setMsg("That file is too big. Max 4MB."); return; }
     setBusy(true); setMsg("");
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("folder", "logos");
       const r = await fetch("/api/lead/upload-logo", { method: "POST", body: fd });
       const j = await r.json().catch(() => ({}));
-      if (r.ok && j.url) onChange(j.url);
-      else if (r.status === 503) onChange("whatsapp"); // uploads not configured: don't block the client
+      if (r.ok && j.url) { if (url) await removeOld(); onChange(j.url, j.key || ""); }
       else setMsg(j.error || "Upload failed. Please try again.");
     } catch {
       setMsg("Upload failed. Please check your internet and try again.");
     } finally {
       setBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
     }
+  }
+  async function remove() {
+    setBusy(true);
+    await removeOld();
+    onChange("", "");
+    setBusy(false);
   }
   return (
     <div className="field q logo-up">
       <label htmlFor="logoFile">Upload your logo</label>
-      {url === "whatsapp" ? (
-        <div className="note">{ICONS.info}<span>Uploads are unavailable right now. Please send your logo to us on WhatsApp after you submit.</span></div>
-      ) : url ? (
+      {url && (
         <div className="logo-prev">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="Your uploaded logo" />
+          <img src={url} alt="Your uploaded logo" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
           <span>✓ Logo uploaded</span>
-          <button type="button" className="clear-link" onClick={() => onChange("")}>Remove</button>
+          <button type="button" className="clear-link" disabled={busy} onClick={() => inputRef.current?.click()}>Replace</button>
+          <button type="button" className="clear-link" disabled={busy} onClick={remove}>Remove</button>
         </div>
-      ) : (
-        <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" disabled={busy} onChange={(e) => pick(e.target.files?.[0])} aria-invalid={err ? true : undefined} />
       )}
-      <p className="hint">{busy ? "Uploading…" : "PNG, JPG, SVG or WebP, up to 5MB."}</p>
+      <input ref={inputRef} type="file" id="logoFile" hidden={!!url} accept="image/png,image/jpeg,image/svg+xml,image/webp" disabled={busy} onChange={(e) => pick(e.target.files?.[0])} aria-invalid={err ? true : undefined} />
+      <p className="hint">{busy ? "Uploading…" : "PNG, JPG, SVG or WebP, up to 4MB."}</p>
       <p className="error">{msg || err || ""}</p>
     </div>
   );

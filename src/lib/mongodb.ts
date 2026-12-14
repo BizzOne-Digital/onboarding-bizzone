@@ -21,3 +21,14 @@ export async function db(): Promise<Db> {
 }
 export const submissions = async () => (await db()).collection("submissions");
 export const formLogs = async () => (await db()).collection("form_logs");
+
+// Uploaded files stored in MongoDB (no Cloudinary, no local disk).
+let uploadsIndexed = false;
+export const uploads = async () => {
+  const c = (await db()).collection("uploads");
+  if (!uploadsIndexed) {
+    uploadsIndexed = true;
+    c.createIndex({ folder: 1, filename: 1 }, { unique: true }).catch(() => { uploadsIndexed = false; });
+  }
+  return c;
+};
