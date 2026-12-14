@@ -59,6 +59,12 @@ body{top:0 !important;}
   .fold.open .fold-body > .card{margin-top:0;border-top-left-radius:0;border-top-right-radius:0;}
 }
 
+.logo-up input[type=file]{width:100%;padding:12px;border:1.5px dashed var(--line-strong);border-radius:12px;background:var(--field);color:var(--ink);}
+.logo-prev{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--field);}
+.logo-prev img{width:64px;height:64px;object-fit:contain;border-radius:8px;background:#fff;}
+.logo-prev span{flex:1;font-weight:700;color:var(--ok);}
+.dash-logo{display:block;max-width:180px;max-height:120px;object-fit:contain;background:#fff;border-radius:10px;padding:6px;border:1px solid var(--line);}
+
 .clear-link{all:unset;cursor:pointer;text-decoration:underline;color:var(--muted);font-weight:700;}
 .clear-link:hover{color:var(--error);}
 

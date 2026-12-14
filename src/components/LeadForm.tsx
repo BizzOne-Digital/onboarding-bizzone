@@ -17,7 +17,7 @@ export type FormData = {
   details: Record<string, string | string[]>; notes: string;
   domainStatus: string; domainName: string; registrar: string; domainAccount: string;
   domainBuyer: string; domainWanted: string; domainBackups: string;
-  style: string; logo: string; logoPaid: string; inspo: string; colors: string;
+  style: string; logo: string; logoPaid: string; logoUrl: string; inspo: string; colors: string;
 };
 
 const EMPTY: FormData = {
@@ -28,7 +28,7 @@ const EMPTY: FormData = {
   details: {}, notes: "",
   domainStatus: "", domainName: "", registrar: "", domainAccount: "",
   domainBuyer: "", domainWanted: "", domainBackups: "",
-  style: "", logo: "", logoPaid: "", inspo: "", colors: "",
+  style: "", logo: "", logoPaid: "", logoUrl: "", inspo: "", colors: "",
 };
 
 const STEPS: [string, string, string, string, string][] = [
@@ -239,6 +239,7 @@ export default function LeadForm() {
       }
       req("style", "Please pick a style.");
       req("logo", "Please pick one.");
+      if ((d.logo === "have" || d.logo === "update") && !d.logoUrl) e.logoUrl = "Please upload your logo.";
       if (d.logo === "need" || d.logo === "update") req("logoPaid", "Please pick one.");
       req("inspo", "Please add a website you like. Write “None” if you don’t have one.");
       req("colors", "Please add your brand colours. Write “Match my logo” if you’re not sure.");
@@ -667,7 +668,7 @@ export default function LeadForm() {
                     <Err k="style" />
                   </fieldset>
                   </Fold>
-                  <Fold title="Logo" filled={d.logo ? "Answered" : ""} err={!!(errors.logo || errors.logoPaid || errors.inspo)}>
+                  <Fold title="Logo" filled={d.logo ? "Answered" : ""} err={!!(errors.logo || errors.logoUrl || errors.logoPaid || errors.inspo)}>
                   <div className="card">
                     <fieldset>
                       <legend className="q-label">Do you have a logo?</legend>
@@ -677,6 +678,7 @@ export default function LeadForm() {
                         ))}
                       </div>
                       <Err k="logo" />
+                      {(d.logo === "have" || d.logo === "update") && <LogoUpload url={d.logoUrl} onChange={(u) => set("logoUrl", u)} err={errors.logoUrl} />}
                       {(d.logo === "need" || d.logo === "update") && (
                         <fieldset className="q">
                           <legend className="q-label">Logo design is a separate service. Have you already paid our team for it?</legend>
@@ -748,6 +750,49 @@ export default function LeadForm() {
 }
 
 /* ---------------- Pieces ---------------- */
+
+// Logo file upload → /api/lead/upload-logo (Cloudinary). Stores the hosted URL in the draft.
+function LogoUpload({ url, onChange, err }: { url: string; onChange: (u: string) => void; err?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { setMsg("That file is too big. Max 5MB."); return; }
+    setBusy(true); setMsg("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch("/api/lead/upload-logo", { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.url) onChange(j.url);
+      else if (r.status === 503) onChange("whatsapp"); // uploads not configured: don't block the client
+      else setMsg(j.error || "Upload failed. Please try again.");
+    } catch {
+      setMsg("Upload failed. Please check your internet and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="field q logo-up">
+      <label htmlFor="logoFile">Upload your logo</label>
+      {url === "whatsapp" ? (
+        <div className="note">{ICONS.info}<span>Uploads are unavailable right now. Please send your logo to us on WhatsApp after you submit.</span></div>
+      ) : url ? (
+        <div className="logo-prev">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt="Your uploaded logo" />
+          <span>✓ Logo uploaded</span>
+          <button type="button" className="clear-link" onClick={() => onChange("")}>Remove</button>
+        </div>
+      ) : (
+        <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" disabled={busy} onChange={(e) => pick(e.target.files?.[0])} aria-invalid={err ? true : undefined} />
+      )}
+      <p className="hint">{busy ? "Uploading…" : "PNG, JPG, SVG or WebP, up to 5MB."}</p>
+      <p className="error">{msg || err || ""}</p>
+    </div>
+  );
+}
 
 // Phone only: optional sections fold into a tap-to-open row so the form looks short.
 // On desktop the button is hidden by CSS and the card always shows.

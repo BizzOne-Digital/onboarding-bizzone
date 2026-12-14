@@ -9,7 +9,7 @@ type Sub = {
   languages: string; headline: string; about: string; services_list: string; pricing_display: string; pricing_details: string;
   type_details: Record<string, string>; notes: string;
   domain_status: string; domain_name: string; domain_registrar: string; domain_account: string; domain_buyer: string;
-  domain_wanted: string; domain_backups: string; style: string; logo: string; logo_paid: string; inspo: string; colors: string;
+  domain_wanted: string; domain_backups: string; style: string; logo: string; logo_paid: string; logo_url?: string; inspo: string; colors: string;
   status?: string; assigned_to?: string; internal_notes?: string; target_month?: string;
   domain_connected?: boolean; domain_connected_at?: string | null; project_closed?: boolean;
 };
@@ -376,6 +376,7 @@ function Detail({ s, patch, remove, close }: { s: Sub; patch: (id: string, b: Re
           <dl>
             <Row k="Style" v={s.style} /><Row k="Logo" v={{ have: "Has a logo", update: "Needs a refresh", need: "Needs a logo" }[s.logo] || s.logo} />
             <Row k="Logo paid" v={s.logo_paid === "yes" ? "Yes" : s.logo_paid === "no" ? "No" : s.logo_paid} />
+            {s.logo_url ? <div className="kv"><dt>Logo file</dt><dd><a href={s.logo_url} target="_blank" rel="noopener">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="dash-logo" src={s.logo_url} alt="Client logo" /></a></dd></div> : null}
             <Row k="Colours" v={s.colors} /><Row k="Inspiration" v={s.inspo} />
           </dl>
         </section>
